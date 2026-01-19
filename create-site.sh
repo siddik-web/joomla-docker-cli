@@ -1,64 +1,84 @@
-#!/bin/bash 
+#!/bin/bash
+# ----------------------------------------------------------------------------
+#  Joomla Docker CLI - Create Site Script
+#  Author: Siddiqur
+#  Description: Interactive script to create new Joomla sites on unique ports.
+# ----------------------------------------------------------------------------
+
+set -e 
 
 SITE_NAME=$1
 ADMIN_USERNAME=$2
 ADMIN_EMAIL=$3
 ADMIN_PASSWORD=$4
 
-PASSWORD_LENGTH=${#ADMIN_PASSWORD}
-NUM_OF_SITES=$(find ./sites -mindepth 1 -type d | wc -l) # find subdirectories and counts the lines
-BASE_PORT=10010
-PORT=$((BASE_PORT+NUM_OF_SITES)) # increase the number of ports based on the number of sites
-
-# check whether passed username
-if [[ -z  "$ADMIN_USERNAME" ]]; then 
-    ADMIN_USERNAME='dev'
+# Interactive Mode: Prompt for missing arguments
+if [[ -z "$SITE_NAME" ]]; then
+    read -p "Enter Site Name: " SITE_NAME
 fi
 
-# check whether passed email
-if [[ -z  "$ADMIN_EMAIL" ]]; then 
-    ADMIN_EMAIL='dev@mail.com'
-fi
-
-# check whether passed password
-if [[ -z "$ADMIN_PASSWORD" ]]; then
-    # tr reads bytes from stdin of Linux special random device /dev/urandom
-    # tr then strips all characters except A-Z a-z 0-9
-    # finally head -c 12 returns the first 12 bytes from the head of the string
-    # this is not a secure password but given here for demo purpose
-    ADMIN_PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 15 ) 
-elif [[ PASSWORD_LENGTH -lt 13 ]]; then
-    echo "Password must be longer than 12 characters"
-    exit 1;
-fi
-
-# check if passed site name
 if [[ -z "$SITE_NAME" ]]; then
     echo "Site Name is Required"
     exit 1;
 fi
 
-# create a folder from the site name
-if [ ! -d ./sites/$SITE_NAME ]; then
-    mkdir ./sites/$SITE_NAME/
+if [[ -z "$ADMIN_USERNAME" ]]; then 
+    read -p "Enter Admin Username (default: dev): " input_user
+    ADMIN_USERNAME=${input_user:-dev}
 fi
 
-# copy the template to compose file inside the site folder 
-# and run docker compose up to run the services
-if [ -f ./sites/$SITE_NAME/compose.yml ]; then
-    cd ./sites/$SITE_NAME
-    docker compose up -d
-else 
-    cp ./template.yml ./sites/$SITE_NAME/compose.yml
-    # replace template.yml variable value with bash variable value
-    sed -i "s/SITENAME/$SITE_NAME/g" ./sites/$SITE_NAME/compose.yml
-    sed -i "s/JOOMLA_USERNAME/$ADMIN_USERNAME/g" ./sites/$SITE_NAME/compose.yml
-    sed -i "s/JOOMLA_PASSWORD/$ADMIN_PASSWORD/g" ./sites/$SITE_NAME/compose.yml
-    sed -i "s/JOOMLA_MAIL/$ADMIN_EMAIL/g" ./sites/$SITE_NAME/compose.yml
-    sed -i "s/JOOMLA_PORT/$PORT/g" ./sites/$SITE_NAME/compose.yml
-    cd ./sites/$SITE_NAME
-    docker compose up -d
+if [[ -z "$ADMIN_EMAIL" ]]; then 
+    read -p "Enter Admin Email (default: dev@mail.com): " input_email
+    ADMIN_EMAIL=${input_email:-dev@mail.com}
 fi
+
+if [[ -z "$ADMIN_PASSWORD" ]]; then
+    # Generate random password if not provided
+    ADMIN_PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 15 )
+    echo "Generated Password: $ADMIN_PASSWORD"
+elif [[ ${#ADMIN_PASSWORD} -lt 12 ]]; then
+    echo "Password must be longer than 12 characters"
+    exit 1;
+fi
+
+# Port Allocation Logic: Find first available port starting from 8080
+BASE_PORT=8080
+PORT=$BASE_PORT
+
+echo "Allocating port..."
+while true; do
+    # Check if this PORT is used in any docker-compose file in ./sites
+    # We look for the pattern "- PORT:80" specifically.
+    if grep -r "\- $PORT:80" ./sites >/dev/null 2>&1; then
+        PORT=$((PORT+1))
+    else
+        echo "Found available port: $PORT"
+        break
+    fi
+done
+
+
+# create a folder from the site name
+if [ ! -d ./sites/$SITE_NAME ]; then
+    mkdir -p ./sites/$SITE_NAME/
+fi
+
+# copy the template to compose file inside the site folder if it doesn't exist
+if [ ! -f ./sites/$SITE_NAME/compose.yml ]; then
+    cp ./template.yml ./sites/$SITE_NAME/compose.yml
+fi
+
+# replace template.yml variable value with bash variable value
+# Using sed -i '' for macOS compatibility (BSD sed)
+sed -i '' "s/SITENAME/$SITE_NAME/g" ./sites/$SITE_NAME/compose.yml
+sed -i '' "s/JOOMLA_USERNAME/$ADMIN_USERNAME/g" ./sites/$SITE_NAME/compose.yml
+sed -i '' "s/JOOMLA_PASSWORD/$ADMIN_PASSWORD/g" ./sites/$SITE_NAME/compose.yml
+sed -i '' "s/JOOMLA_MAIL/$ADMIN_EMAIL/g" ./sites/$SITE_NAME/compose.yml
+sed -i '' "s/JOOMLA_PORT/$PORT/g" ./sites/$SITE_NAME/compose.yml
+
+# run docker compose up to run the services
+cd ./sites/$SITE_NAME
+docker compose up -d
 
 SITE_URL="http://localhost:$PORT"
 

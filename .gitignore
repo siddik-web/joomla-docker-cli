@@ -1,2 +1,11 @@
-sites/**/
+# Ignore all sites
+sites/*
+
+# But keep the sites directory itself
+!.gitignore
+!sites/.keep
+
+# System files
+.DS_Store
 .env
+.vscode/

@@ -11,6 +11,7 @@ services:
       MYSQL_PASSWORD: dbpass
     networks:
       - SITENAME_network # a bridge network for inter-service communication
+    restart: unless-stopped
     healthcheck: # health check to make sure a service is running properly before starting another service
       test:
         [
@@ -41,6 +42,7 @@ services:
       JOOMLA_ADMIN_EMAIL: JOOMLA_MAIL
     volumes:
       - joomla_data:/var/www/html
+    restart: unless-stopped
     networks:
       - SITENAME_network
     depends_on:
